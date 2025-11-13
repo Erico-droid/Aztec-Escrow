@@ -1,0 +1,8 @@
+[package]
+name = "escrow"
+type = "contract"
+authors = ["~Kabi"]
+
+[dependencies]
+aztec = { git = "https://github.com/AztecProtocol/aztec-packages/", tag = "v2.0.2", directory = "noir-projects/aztec-nr/aztec" }
+privatetoken = { path = "../token" }
