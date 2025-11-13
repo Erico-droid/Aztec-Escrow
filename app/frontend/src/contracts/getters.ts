@@ -1,14 +1,9 @@
-import { createPXEClient, waitForPXE, AccountWalletWithSecretKey } from "@aztec/aztec.js";
+import { createPXEClient, AccountWalletWithSecretKey, type PXE } from "@aztec/aztec.js";
 import { EscrowContract } from "../../../artifacts/escrow/Escrow.js";
 import { PrivateTokenContract } from "../../../artifacts/token/PrivateToken.js";
 import { getDeployedTestAccountsWallets } from '@aztec/accounts/testing';
 
 const PXE_URL = "http://localhost:8080";
-
-// Module-level cache
-let pxe: any | null = null;
-let wallet: AccountWalletWithSecretKey | null = null;
-
 
 // Load stored addresses
 export function loadAddresses() {
@@ -17,15 +12,52 @@ export function loadAddresses() {
   return JSON.parse(data);
 }
 
+// Use a global variable to store the single instance in memory
+let cachedPxe: PXE | null = null; 
 
-export async function getPXE(): Promise<any> {
-  if (!pxe) {
-    pxe = createPXEClient(PXE_URL);
-    await waitForPXE(pxe); // optional: wait until PXE is ready
+/**
+ * Initializes and returns a singleton instance of the PXE client.
+ * This ensures the client is created only once during the application's lifecycle.
+ * @returns The PXE client instance.
+ */
+
+export async function getPXE(): Promise<PXE> {
+  // 1. Check the in-memory cache first
+  if (cachedPxe) {
+    console.log('working with cached')
+    return cachedPxe;
   }
+
+  // 2. If not cached, create a new instance
+  console.log(`Creating new PXE client for URL: ${PXE_URL}`);
+  const pxe = createPXEClient(PXE_URL);
+  
+  // Optional: Wait for the PXE to be ready (ensure server is up)
+  try {
+      await waitForPXE(pxe); 
+      console.log("PXE is ready.");
+  } catch (error) {
+      console.error("Failed to connect to PXE at startup:", error);
+      // Depending on your app logic, you might re-throw or return the client anyway
+  }
+
+  // 3. Cache the new instance and return it
+  cachedPxe = pxe;
   return pxe;
 }
 
+// NOTE: The `waitForPXE` function is often a utility you define or import
+// Example placeholder implementation:
+async function waitForPXE(pxe: PXE): Promise<void> {
+    while (true) {
+        try {
+            await pxe.getNodeInfo();
+            break; 
+        } catch (error) {
+            await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+    }
+}
 // Simplified helper to get the active wallet index
 function getActiveWalletNo(address: string, wallets: AccountWalletWithSecretKey[]): number | undefined {
   return wallets.findIndex(wallet => wallet.getAddress().toString() === address);
