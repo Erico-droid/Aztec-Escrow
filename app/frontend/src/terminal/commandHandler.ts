@@ -143,6 +143,14 @@ export async function handleCommand(input: string): Promise<string[]> {
         let counter = parseInt(localStorage.getItem("paymentCounter") || "0", 10);
         counter += 1;
         localStorage.setItem("paymentCounter", counter.toString());
+
+
+        // const pxe = await getPXE();
+        // const notes = await pxe.getNotes({
+        //     contractAddress: escrow,
+        // });
+
+        // console.log("Notes found:", notes);
         return [
             `Payment request ${paymentId} created.`,
             `Amount: ${amountStr}`,
@@ -191,7 +199,7 @@ export async function handleCommand(input: string): Promise<string[]> {
     }
 
     const paymentIdField: FieldLike = new Fr(Buffer.from(paymentId));
-    const status: FieldLike = new Fr(Buffer.from("Active"));
+    const status: FieldLike = new Fr(Buffer.from("0"));
     const now = Math.floor(Date.now() / 1000);
     const timestampPlus60 = now + 60;
 
@@ -203,7 +211,7 @@ export async function handleCommand(input: string): Promise<string[]> {
     
     const fulfillment_tx = await escrow
             .methods
-            .fulfill_payment_request(paymentIdField, status, timestampPlus60)
+            .fulfill_payment_request(paymentIdField, timestampPlus60)
     
     const batchCall = new BatchCall(wallet, [transfer_tx, fulfillment_tx])
     const tx = await batchCall

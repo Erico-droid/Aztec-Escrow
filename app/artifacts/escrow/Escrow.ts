@@ -158,11 +158,8 @@ requests: {
     /** create_payment_request_pub(amount: field, owner_deposit: field, recipient_identifier: field) */
     create_payment_request_pub: ((amount: FieldLike, owner_deposit: FieldLike, recipient_identifier: FieldLike) => ContractFunctionInteraction) & Pick<ContractMethod, 'selector'>;
 
-    /** fulfill_payment_request(payment_id: field, payment_status: field, timestamp: integer) */
-    fulfill_payment_request: ((payment_id: FieldLike, payment_status: FieldLike, timestamp: (bigint | number)) => ContractFunctionInteraction) & Pick<ContractMethod, 'selector'>;
-
-    /** fulfill_payment_request_pub(payment_id: field) */
-    fulfill_payment_request_pub: ((payment_id: FieldLike) => ContractFunctionInteraction) & Pick<ContractMethod, 'selector'>;
+    /** fulfill_payment_request(payment_id: field, timestamp: integer) */
+    fulfill_payment_request: ((payment_id: FieldLike, timestamp: (bigint | number)) => ContractFunctionInteraction) & Pick<ContractMethod, 'selector'>;
 
     /** process_message(message_ciphertext: struct, message_context: struct) */
     process_message: ((message_ciphertext: FieldLike[], message_context: { tx_hash: FieldLike, unique_note_hashes_in_tx: FieldLike[], first_nullifier_in_tx: FieldLike, recipient: AztecAddressLike }) => ContractFunctionInteraction) & Pick<ContractMethod, 'selector'>;

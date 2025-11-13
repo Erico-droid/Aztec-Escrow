@@ -16,7 +16,7 @@ contract Escrow {
         state_vars::{delayed_public_mutable::DelayedPublicMutable, Map, PublicMutable, PrivateSet},
         context::{self, private_context::PrivateContext},
         macros::notes::note,
-        note::{note_interface::{NoteHash, NoteType}, note_getter_options::{NoteGetterOptions, PropertySelector}},
+        note::{note_interface::{NoteHash, NoteType, NoteProperties}, note_getter_options::{NoteGetterOptions, PropertySelector}},
         keys::getters::get_nsk_app,
         messages::logs::note::encode_and_encrypt_note,
         utils::comparison::Comparator,
@@ -42,7 +42,7 @@ contract Escrow {
     }
  
     #[derive(Serialize, Deserialize, Packable, Eq)]
-    // #[note]
+    #[note]
     pub struct PaymentRequestNote {
         payment_id: Field, 
         owner: AztecAddress,
@@ -56,94 +56,6 @@ contract Escrow {
         note_secret: Field,
         is_fulfilled_owner: bool,
         is_fulfilled_fulfiller: bool,
-    }
-
-    struct PaymentRequestNoteProperties {
-        payment_id: PropertySelector,
-        owner: PropertySelector,
-        fulfiller: PropertySelector,
-        amount: PropertySelector,
-        owner_deposit: PropertySelector,
-        fulfiller_deposit: PropertySelector,
-        recipient_identifier: PropertySelector,
-        created_at: PropertySelector,
-        matched_at: PropertySelector,
-        note_secret: PropertySelector,
-        is_fulfilled_owner: PropertySelector,
-        is_fulfilled_fulfiller: PropertySelector,
-    }
-
-    impl PaymentRequestNote {
-        fn properties() -> PaymentRequestNoteProperties {
-            PaymentRequestNoteProperties {
-                payment_id:  PropertySelector { index: 0, offset: 0, length: 32 },
-                owner:  PropertySelector { index: 1, offset: 0, length: 32 },
-                fulfiller:  PropertySelector { index: 2, offset: 0, length: 32 },
-                amount:  PropertySelector { index: 3, offset: 0, length: 32 },
-                owner_deposit:  PropertySelector { index: 4, offset: 0, length: 32 },
-                fulfiller_deposit:  PropertySelector { index: 5, offset: 0, length: 32 },
-                recipient_identifier:  PropertySelector { index: 6, offset: 0, length: 32 },
-                created_at:  PropertySelector { index: 7, offset: 0, length: 32 },
-                matched_at:  PropertySelector { index: 8, offset: 0, length: 32 },
-                note_secret:  PropertySelector { index: 9, offset: 0, length: 32 },
-                is_fulfilled_owner:  PropertySelector { index: 10, offset: 0, length: 1 },
-                is_fulfilled_fulfiller:  PropertySelector { index: 11, offset: 0, length: 1},
-            }
-        }
-    }
-
-    impl NoteType for PaymentRequestNote {
-        fn get_id() -> Field {
-            1.into() 
-        }  
-    }
-
-    impl NoteHash for PaymentRequestNote {
-        fn compute_note_hash(self, storage_slot: Field) -> Field {
-            let inputs = [
-                self.payment_id,
-                self.owner.to_field(),
-                self.fulfiller.to_field(),
-                self.amount,
-                self.owner_deposit,
-                self.fulfiller_deposit,
-                self.recipient_identifier,
-                Field::from(self.created_at),
-                Field::from(self.matched_at),
-                self.note_secret,
-                self.is_fulfilled_owner.to_field(),      
-                self.is_fulfilled_fulfiller.to_field(),
-                storage_slot,
-            ];
-            poseidon2_hash_with_separator(
-                inputs,
-                GENERATOR_INDEX__NOTE_HASH as Field,
-            )
-        }
-
-        fn compute_nullifier(self, context: &mut PrivateContext, note_hash_for_nullify: Field) -> Field {
-            let secret = context.request_nsk_app(self.note_secret);
-            
-            poseidon2_hash_with_separator(
-                [
-                    note_hash_for_nullify,
-                    secret
-                ],
-                GENERATOR_INDEX__NOTE_NULLIFIER as Field
-            )
-        }
-
-        unconstrained fn compute_nullifier_unconstrained(self, note_hash_for_nullify: Field) -> Field {
-            let secret = get_nsk_app(self.note_secret);
-            
-            poseidon2_hash_with_separator(
-                [
-                    note_hash_for_nullify,
-                    secret
-                ],
-                GENERATOR_INDEX__NOTE_NULLIFIER as Field
-            )
-        }
     }
 
     // Constants
@@ -204,6 +116,7 @@ contract Escrow {
             .insert(payment_request)
             .emit(encode_and_encrypt_note(&mut context, owner));
 
+        assert(storage.requests.at(payment_id).get_notes(NoteGetterOptions::new()).len() > 0, "Note was never inserted or created");
         payment_id
     }
 
@@ -218,36 +131,25 @@ contract Escrow {
     }
 
 
-    #[public]
-    fn fulfill_payment_request_pub(
-        payment_id: Field
-    ) {
-        let payment_status = storage.payment_status.at(payment_id).read();
-        let timestamp = context.timestamp() + 60;
-        let _ = Escrow::at(context.this_address())
-            .fulfill_payment_request(payment_id, payment_status, timestamp);
-    }
-
     #[private]
-    fn fulfill_payment_request(payment_id: Field, payment_status: Field, timestamp: u64) {
-        // assert(payment_status == STATUS_OPEN, "Payment request not open");
-        
+    fn fulfill_payment_request(payment_id: Field, timestamp: u64) {
         let caller = context.msg_sender();
         
         let mut payment_request_set = storage.requests.at(payment_id);
         
-        let options = NoteGetterOptions::new()
-            .select(PaymentRequestNote::properties().payment_id, Comparator.EQ, payment_id)
-            .set_limit(1);
+        let options = NoteGetterOptions::new();
+            // .select(PaymentRequestNote::properties().payment_id, Comparator.EQ, 1)
+            // .set_limit(1);
         
         let notes = payment_request_set.get_notes(options);
         // assert(notes.len() == 1, "Payment request note not found");
 
+        assert(notes.len() > 0, f"No notes found for payment_id 1");
         let retrieved_note = notes.get(0);
         let old_note = retrieved_note.note;
         
-        // assert(old_note.fulfiller == AztecAddress::zero(), "Already fulfilled");
-        // assert(old_note.owner != context.msg_sender(), "Owner cannot fulfill the request.");
+        assert(old_note.fulfiller == AztecAddress::zero(), "Already fulfilled");
+        assert(old_note.owner != context.msg_sender(), "Owner cannot fulfill the request.");
         
         // Safety: Random value is used for note privacy and does not require constraints
         let mut randomness = unsafe { random() };
@@ -274,12 +176,12 @@ contract Escrow {
         let mut _ = old_note.compute_nullifier(&mut context, old_note.note_secret);
 
 
-        // let note_insertion = storage.requests
-        //     .at(payment_id)
-        //     .insert(new_note);
+        let note_insertion = storage.requests
+            .at(payment_id)
+            .insert(new_note);
         
-        // note_insertion.emit(encode_and_encrypt_note(&mut context, caller));
-        // note_insertion.emit(encode_and_encrypt_note(&mut context, new_note.owner));
+        note_insertion.emit(encode_and_encrypt_note(&mut context, caller));
+        note_insertion.emit(encode_and_encrypt_note(&mut context, new_note.owner));
         
         
         context.call_public_function(
